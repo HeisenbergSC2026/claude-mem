@@ -120,7 +120,7 @@ describe('SearchOrchestrator vector search zero fallback', () => {
     expect(searchObservations).not.toHaveBeenCalled();
     expect(result.usedVector).toBe(true);
     expect(result.strategy).toBe('vector');
-    expect(result.results.observations).toEqual([recentObservation]);
+    expect(result.results.observations).toEqual([{ ...recentObservation, score: 1 }]); // sc: similarity of the hit
   });
 });
 

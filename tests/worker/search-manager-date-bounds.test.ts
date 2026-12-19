@@ -48,6 +48,6 @@ describe('SearchManager Chroma date window', () => {
     });
 
     expect(getObservationsByIds).toHaveBeenCalledWith([observation.id], expect.anything());
-    expect(result.observations).toEqual([observation]);
+    expect(result.observations).toEqual([{ ...observation, score: 1 }]); // sc: similarity of the hit
   });
 });

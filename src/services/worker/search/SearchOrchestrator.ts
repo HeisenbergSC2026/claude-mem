@@ -39,6 +39,15 @@ function hydrateInBatches<T>(ids: number[], read: (batch: number[]) => T[]): T[]
   return rows;
 }
 
+/**
+ * sc: similarity of a search-by-meaning hit as a 0-1 `score`, 1 = most similar. The index
+ * scores each document by its best-matching chunk (cosine of normalized embeddings), which
+ * quantization can push a hair past 1 and unrelated text below 0; clamp both.
+ */
+export function semanticScore(similarity: number): number | undefined {
+  return Number.isFinite(similarity) ? Math.min(1, Math.max(0, similarity)) : undefined;
+}
+
 function copyCategory<K extends SearchCategory>(
   target: SearchResults,
   source: SearchResults,
@@ -173,10 +182,21 @@ export class SearchOrchestrator {
       if (current) allowedIds.set('summary', current);
     }
     const ids: Record<DocKind, number[]> = { observation: [], summary: [], prompt: [] };
+    // sc: keep each accepted observation hit's similarity so its hydrated row can carry it as `score`.
+    const observationScores = new Map<number, number>();
     for (const hit of hits) {
       if (kinds.includes(hit.kind) && (allowedIds.get(hit.kind)?.has(hit.id) ?? true)
-        && acceptsSemanticDistance(hit.distance, this.maxDistance)) ids[hit.kind].push(hit.id);
+        && acceptsSemanticDistance(hit.distance, this.maxDistance)) {
+        ids[hit.kind].push(hit.id);
+        const score = hit.kind === 'observation' ? semanticScore(hit.similarity) : undefined;
+        if (score !== undefined) observationScores.set(hit.id, score);
+      }
     }
+    // sc: attach the similarity of the search by meaning to each observation it ranked.
+    const withScore = (row: ObservationSearchResult): ObservationSearchResult => {
+      const score = observationScores.get(row.id);
+      return score === undefined ? row : { ...row, score };
+    };
 
     // Cloud Sync may change a row while the query is being embedded, so the
     // current row has to pass the same filters again.
@@ -192,7 +212,8 @@ export class SearchOrchestrator {
     const rowOptions = { ...scope, orderBy: 'relevance' as const };
     const hydrate = (from: number, to?: number): SearchResults => ({
       observations: hydrateInBatches(ids.observation.slice(from, to), batch => this.sessionStore
-        .getObservationsByIds(batch, { ...rowOptions, ...observationFilters, omitMetadata: true })).filter(acceptsDate),
+        .getObservationsByIds(batch, { ...rowOptions, ...observationFilters, omitMetadata: true })).filter(acceptsDate)
+        .map(withScore), // sc:
       sessions: hydrateInBatches(ids.summary.slice(from, to), batch => this.sessionStore
         .getSessionSummariesByIds(batch, rowOptions)).filter(acceptsDate),
       prompts: hydrateInBatches(ids.prompt.slice(from, to), batch => this.sessionStore

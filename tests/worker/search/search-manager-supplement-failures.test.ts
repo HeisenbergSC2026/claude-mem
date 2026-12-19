@@ -79,7 +79,7 @@ describe('SearchManager SQLite supplementation failures', () => {
       const { manager, calls } = fixture({ sessions });
       const telemetry: SearchTelemetryEnvelope = {};
       const result = await manager.search(searchArgs, telemetry);
-      expect(result.observations).toEqual([observation]);
+      expect(result.observations).toEqual([{ ...observation, score: 1 }]); // sc: similarity of the hit
       expect(result.sessions).toEqual(sessions);
       expect(result.totalResults).toBe(1 + sessions.length);
       expect(calls).toEqual({ observations: 1, sessions: 1 });

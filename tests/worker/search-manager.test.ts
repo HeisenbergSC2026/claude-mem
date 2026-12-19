@@ -82,7 +82,7 @@ describe('SearchManager platform-scoped vector search hydration', () => {
       platformSource: 'cursor',
       project: 'search-project',
     }));
-    expect(result.observations).toEqual([observation]);
+    expect(result.observations).toEqual([{ ...observation, score: 0.9 }]); // sc: similarity of the hit
   });
 
   it('renders date_desc search results newest day first', async () => {

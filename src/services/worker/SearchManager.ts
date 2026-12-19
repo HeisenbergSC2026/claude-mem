@@ -67,6 +67,22 @@ function viewerMatches<T extends { id: number }>(rows: T[], semanticRows: readon
   return rows.map(row => ({ ...row, matchedBy: (semanticIds.has(row.id) ? 'meaning' : 'keyword') satisfies MemorySearchMatch }));
 }
 
+/**
+ * sc: copy each row's search-by-meaning similarity (`score`, 0-1, 1 = most similar) onto the
+ * page. A row only the keyword leg found has no `score`: it was never compared by meaning.
+ */
+function withSemanticScores<T extends { id: number; score?: number }>(
+  rows: T[], semanticRows: readonly { id: number; score?: number }[] | undefined
+): T[] {
+  const scores = new Map<number, number>();
+  for (const row of semanticRows ?? []) if (typeof row.score === 'number') scores.set(row.id, row.score);
+  if (scores.size === 0) return rows;
+  return rows.map(row => {
+    const score = scores.get(row.id);
+    return score === undefined ? row : { ...row, score };
+  });
+}
+
 export class SearchManager {
   private orchestrator: SearchOrchestrator;
 
@@ -763,7 +779,8 @@ export class SearchManager {
                 metadata: sanitizeToolErrorMetadataForExport(typeof metadata === 'string' ? metadata : null),
               };
             })
-          : observations;
+          // sc: an observation search by meaning ranked keeps its `score`, whichever leg's copy reached the page.
+          : withSemanticScores(observations, semanticMatches?.observations);
         return {
           observations: exportedObservations, sessions, prompts, totalResults, query: query || '',
           ...(keywordFailed && { keywordFailures }),
